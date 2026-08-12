@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Murari's Fokuszeit</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* =============================================================
+       RESET
+    ============================================================= */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --accent:      #6c63ff;
+      --accent-glow: rgba(108,99,255,0.40);
+      --bar-h:       72px;
+      --text:        #f0f0f6;
+      --muted:       rgba(255,255,255,0.38);
+      --ease:        cubic-bezier(0.4,0,0.2,1);
+    }
+
+    html, body {
+      height: 100%;
+      font-family: 'Inter', -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+      color: var(--text);
+    }
+
+    /* =============================================================
+       ANIMATED BACKGROUND  — slowly-shifting study-mood gradient
+    ============================================================= */
+    body {
+      background: linear-gradient(-45deg, #050a10, #071509, #0d0618, #150a04);
+      background-size: 400% 400%;
+      animation: bgflow 28s ease infinite;
+    }
+    @keyframes bgflow {
+      0%   { background-position: 0%   50%; }
+      50%  { background-position: 100% 50%; }
+      100% { background-position: 0%   50%; }
+    }
+
+    /* Rain canvas */
+    #rain { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+
+    /* Film-grain */
+    #grain {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none;
+      opacity: 0.036;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.72' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size: 200px 200px;
+    }
+
+    /* Edge vignette */
+    #vignette {
+      position: fixed; inset: 0; z-index: 3; pointer-events: none;
+      background: radial-gradient(ellipse at 50% 50%, transparent 15%, rgba(0,0,0,0.80) 100%);
+    }
+
+    /* =============================================================
+       STARTUP OVERLAY
+    ============================================================= */
+    #startup-overlay {
+      position: fixed; inset: 0; z-index: 500;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: rgba(3,5,11,0.97);
+      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      transition: opacity 0.9s var(--ease), visibility 0.9s;
+      padding: 2rem; text-align: center;
+    }
+    #startup-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+    .s-logo {
+      font-size: clamp(2rem,6vw,4rem);
+      font-weight: 700; letter-spacing: -0.04em; line-height: 1.1;
+      background: linear-gradient(135deg, #fff 20%, var(--accent));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text; margin-bottom: 0.5rem;
+    }
+    .s-sub {
+      font-size: clamp(0.62rem,1.5vw,0.78rem); font-weight: 400;
+      color: rgba(255,255,255,0.32); letter-spacing: 0.22em;
+      text-transform: uppercase; margin-bottom: 3rem;
+    }
+    #start-btn {
+      position: relative; overflow: hidden;
+      padding: 0.92rem 3.2rem; font-size: 0.9rem; font-weight: 600;
+      letter-spacing: 0.06em; color: #fff; border: none;
+      border-radius: 50px; cursor: pointer; font-family: inherit;
+      background: linear-gradient(135deg, var(--accent), #a855f7);
+      box-shadow: 0 0 52px var(--accent-glow), 0 4px 24px rgba(0,0,0,0.5);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    #start-btn::after { content:''; position:absolute; inset:0; background:rgba(255,255,255,0.14); opacity:0; transition:opacity 0.2s; }
+    #start-btn:hover::after { opacity:1; }
+    #start-btn:hover { transform:translateY(-2px) scale(1.03); box-shadow:0 0 72px var(--accent-glow),0 8px 36px rgba(0,0,0,0.6); }
+    #start-btn:active { transform:scale(0.97); }
+    .s-hint { margin-top:2rem; font-size:0.58rem; color:rgba(255,255,255,0.14); letter-spacing:0.06em; }
+
+    /* =============================================================
+       APP SHELL
+    ============================================================= */
+    #app {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; flex-direction: column;
+      padding-bottom: var(--bar-h);
+    }
+
+    /* Branding chip — top left */
+    #app-header {
+      position: absolute; top: 1.35rem; left: 1.6rem;
+      display: flex; align-items: center; gap: 0.45rem; z-index: 20;
+    }
+    .bdot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--accent); box-shadow: 0 0 8px var(--accent-glow);
+      animation: bdotpulse 2.6s ease-in-out infinite;
+    }
+    @keyframes bdotpulse {
+      0%,100% { opacity:0.45; transform:scale(1); }
+      50%      { opacity:1;    transform:scale(1.35); }
+    }
+    .btext {
+      font-size: 0.64rem; font-weight: 500;
+      letter-spacing: 0.16em; text-transform: uppercase;
+      color: rgba(255,255,255,0.2);
+    }
+
+    /* Live seconds clock — top right */
+    #sec-clock {
+      position: absolute; top: 1.35rem; right: 1.6rem; z-index: 20;
+      font-size: 0.62rem; font-weight: 400;
+      letter-spacing: 0.08em; color: rgba(255,255,255,0.16);
+      font-feature-settings: 'tnum';
+    }
+
+    /* =============================================================
+       MAIN CONTENT  — clock + quote
+    ============================================================= */
+    #main-content {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      padding: 5rem 2rem 1rem; gap: 0;
+    }
+
+    /* Clock */
+    #clock-block { text-align: center; margin-bottom: 3.2rem; }
+
+    #clock-time {
+      font-size: clamp(4rem,13vw,9rem);
+      font-weight: 200; letter-spacing: 0.04em;
+      font-feature-settings: 'tnum';
+      background: linear-gradient(180deg, rgba(255,255,255,0.90) 0%, rgba(255,255,255,0.45) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text; line-height: 1;
+      filter: drop-shadow(0 0 40px rgba(108,99,255,0.20));
+    }
+    #clock-date {
+      margin-top: 0.55rem;
+      font-size: clamp(0.62rem,1.4vw,0.78rem); font-weight: 300;
+      letter-spacing: 0.2em; text-transform: uppercase;
+      color: rgba(255,255,255,0.22);
+    }
+
+    /* Quote block */
+    #quote-block {
+      text-align: center; max-width: 580px; width: 100%;
+      position: relative; padding: 0 1rem;
+    }
+
+    /* Giant decorative quotation mark watermark */
+    #quote-block::before {
+      content: '\201C';
+      position: absolute; top: -3rem; left: 50%; transform: translateX(-50%);
+      font-size: 10rem; line-height: 1; font-weight: 700;
+      color: rgba(255,255,255,0.025); pointer-events: none;
+      font-family: Georgia, serif; user-select: none;
+    }
+
+    .h-rule {
+      width: 32px; height: 1px; margin: 0 auto;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.13), transparent);
+    }
+    .h-rule { margin-bottom: 1.4rem; }
+    .h-rule.btm { margin: 1.4rem auto 0; }
+
+    #quote-text {
+      font-size: clamp(0.88rem,2vw,1.13rem);
+      font-weight: 300; font-style: italic; line-height: 1.75;
+      color: rgba(255,255,255,0.65);
+      transition: opacity 0.5s var(--ease);
+      position: relative; z-index: 1;
+    }
+    #quote-author {
+      margin-top: 0.85rem;
+      font-size: clamp(0.62rem,1.2vw,0.72rem); font-weight: 400;
+      letter-spacing: 0.12em; color: rgba(255,255,255,0.26);
+      transition: opacity 0.5s var(--ease);
+    }
+
+    /* Quote progress dots */
+    #quote-dots {
+      display: flex; gap: 5px; justify-content: center; margin-top: 1.5rem;
+    }
+    .qdot {
+      width: 4px; height: 4px; border-radius: 50%;
+      background: rgba(255,255,255,0.14);
+      transition: background 0.4s, transform 0.4s;
+    }
+    .qdot.active {
+      background: var(--accent); transform: scale(1.5);
+      box-shadow: 0 0 6px var(--accent-glow);
+    }
+
+    /* =============================================================
+       BOTTOM PLAYER BAR
+    ============================================================= */
+    #player-bar {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      height: var(--bar-h); z-index: 50;
+      display: flex; align-items: center; gap: 1.2rem; padding: 0 1.6rem;
+      background: rgba(3,4,11,0.90);
+      backdrop-filter: blur(32px); -webkit-backdrop-filter: blur(32px);
+      border-top: 1px solid rgba(255,255,255,0.06);
+      box-shadow: 0 -6px 48px rgba(0,0,0,0.45);
+    }
+
+    /* Left: thumb + info */
+    .bar-left {
+      display: flex; align-items: center; gap: 0.72rem;
+      flex: 0 0 220px; min-width: 0;
+    }
+    .twrap { position: relative; flex-shrink: 0; width: 44px; height: 44px; }
+    #bar-thumb {
+      width: 44px; height: 44px; border-radius: 7px; object-fit: cover;
+      background: rgba(255,255,255,0.06); display: block;
+      transition: opacity 0.45s;
+    }
+    #bar-buf {
+      position: absolute; inset: 0; border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.55);
+      opacity: 0; pointer-events: none; transition: opacity 0.3s;
+    }
+    #bar-buf.on { opacity: 1; }
+    .mspin {
+      width: 17px; height: 17px;
+      border: 2px solid rgba(255,255,255,0.08);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .bar-track { min-width: 0; }
+    #bar-title {
+      display: block; font-size: 0.78rem; font-weight: 500;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #bar-artist {
+      display: block; font-size: 0.65rem; color: var(--muted);
+      margin-top: 0.07rem;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* Center: controls */
+    .bar-center {
+      display: flex; align-items: center; justify-content: center;
+      gap: 0.28rem; flex-shrink: 0;
+    }
+    .b-btn {
+      background: none; border: none; cursor: pointer; color: var(--muted);
+      width: 36px; height: 36px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      transition: color 0.2s, background 0.2s, transform 0.12s;
+      line-height: 0; -webkit-tap-highlight-color: transparent;
+    }
+    .b-btn:hover { color: var(--text); background: rgba(255,255,255,0.07); }
+    .b-btn:active { transform: scale(0.88); }
+
+    #btn-pp {
+      width: 46px; height: 46px;
+      background: linear-gradient(135deg, var(--accent) 0%, #a855f7 100%);
+      color: #fff; box-shadow: 0 0 22px var(--accent-glow);
+    }
+    #btn-pp:hover { color:#fff; background:linear-gradient(135deg,var(--accent),#a855f7); transform:scale(1.07); box-shadow:0 0 36px var(--accent-glow); }
+    #btn-pp:active { transform:scale(0.93); }
+    #btn-pp.playing { animation: ppulse 2.6s ease-in-out infinite; }
+    @keyframes ppulse {
+      0%,100% { box-shadow: 0 0 22px var(--accent-glow); }
+      50%      { box-shadow: 0 0 38px rgba(108,99,255,0.65), 0 0 0 5px rgba(108,99,255,0.09); }
+    }
+
+    /* Right: progress + time */
+    .bar-right {
+      flex: 1; display: flex; align-items: center;
+      gap: 0.55rem; min-width: 0;
+    }
+    .btime {
+      font-size: 0.6rem; color: var(--muted); flex-shrink: 0;
+      font-feature-settings: 'tnum'; min-width: 2.4rem; letter-spacing: 0.03em;
+    }
+    #prog-wrap { flex: 1; cursor: pointer; padding: 10px 0; }
+    #prog-track {
+      height: 3px; background: rgba(255,255,255,0.09);
+      border-radius: 3px; transition: height 0.15s; position: relative;
+    }
+    #prog-wrap:hover #prog-track { height: 5px; }
+    #prog-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, var(--accent), #a855f7);
+      border-radius: 3px; pointer-events: none; position: relative;
+    }
+    #prog-fill::after {
+      content:''; position:absolute; right:-5px; top:50%;
+      transform:translateY(-50%) scale(0);
+      width:12px; height:12px; background:#fff;
+      border-radius:50%; box-shadow:0 0 8px var(--accent);
+      transition:transform 0.14s;
+    }
+    #prog-wrap:hover #prog-fill::after { transform:translateY(-50%) scale(1); }
+
+    /* =============================================================
+       PLAYLIST PANEL
+    ============================================================= */
+    #pl-back {
+      position: fixed; inset: 0; z-index: 200;
+      background: rgba(0,0,0,0.55); backdrop-filter: blur(4px);
+      opacity: 0; visibility: hidden;
+      transition: opacity 0.3s var(--ease), visibility 0.3s;
+    }
+    #pl-back.open { opacity:1; visibility:visible; }
+
+    #pl-panel {
+      position: fixed; top: 0; right: 0; bottom: 0; z-index: 201;
+      width: 310px; max-width: 88vw;
+      background: rgba(5,6,15,0.97);
+      backdrop-filter: blur(38px); -webkit-backdrop-filter: blur(38px);
+      border-left: 1px solid rgba(255,255,255,0.07);
+      transform: translateX(100%);
+      transition: transform 0.38s var(--ease);
+      display: flex; flex-direction: column;
+    }
+    #pl-panel.open { transform: translateX(0); }
+
+    .pl-head {
+      padding: 1.1rem 1rem 0.8rem;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      display: flex; align-items: center; justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .pl-htitle { font-size:0.7rem; font-weight:600; letter-spacing:0.14em; text-transform:uppercase; color:rgba(255,255,255,0.32); }
+    #pl-close {
+      background:none; border:none; color:var(--muted); cursor:pointer;
+      padding:0.25rem; border-radius:6px; line-height:0; transition:color 0.2s;
+      -webkit-tap-highlight-color:transparent;
+    }
+    #pl-close:hover { color:var(--text); }
+
+    #pl-list {
+      flex:1; overflow-y:auto; padding:0.3rem;
+      scrollbar-width:thin; scrollbar-color:rgba(255,255,255,0.06) transparent;
+    }
+    #pl-list::-webkit-scrollbar { width:3px; }
+    #pl-list::-webkit-scrollbar-track { background:transparent; }
+    #pl-list::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.06); border-radius:2px; }
+
+    .pi {
+      display:flex; align-items:center; gap:0.7rem;
+      padding:0.52rem 0.5rem; border-radius:10px; cursor:pointer;
+      position:relative; transition:background 0.14s; border:1px solid transparent;
+    }
+    .pi:hover { background:rgba(255,255,255,0.04); }
+    .pi.active { background:rgba(108,99,255,0.1); border-color:rgba(108,99,255,0.18); }
+    .pi.active::before {
+      content:''; position:absolute; left:0; top:50%; transform:translateY(-50%);
+      width:3px; height:52%; background:var(--accent); border-radius:0 2px 2px 0;
+    }
+    .pi-img { width:50px; height:36px; border-radius:6px; object-fit:cover; flex-shrink:0; background:rgba(255,255,255,0.04); }
+    .pi-info { flex:1; min-width:0; }
+    .pi-title { font-size:0.74rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:0.08rem; }
+    .pi.active .pi-title { color:#9d94ff; }
+    .pi-artist { font-size:0.64rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .pi-num { font-size:0.6rem; color:rgba(255,255,255,0.16); font-feature-settings:'tnum'; min-width:1.3rem; text-align:right; flex-shrink:0; }
+    .eq { display:flex; gap:2px; align-items:flex-end; height:15px; flex-shrink:0; }
+    .eq span { width:2.5px; background:var(--accent); border-radius:1px; animation:eqb 0.7s ease-in-out infinite alternate; }
+    .eq span:nth-child(1) { animation-duration:0.55s; }
+    .eq span:nth-child(2) { animation-duration:0.78s; animation-delay:0.1s; }
+    .eq span:nth-child(3) { animation-duration:0.6s;  animation-delay:0.22s; }
+    @keyframes eqb { from { height:4px; opacity:0.5; } to { height:15px; opacity:1; } }
+    .pl-empty { padding:2rem 1rem; text-align:center; color:var(--muted); font-size:0.78rem; line-height:1.6; }
+
+    /* =============================================================
+       HIDDEN YT PLAYER
+    ============================================================= */
+    #yt-wrap {
+      position:absolute; left:-99999px; top:-99999px;
+      width:1px; height:1px; overflow:hidden;
+      pointer-events:none; visibility:hidden;
+    }
+
+    /* =============================================================
+       RESPONSIVE
+    ============================================================= */
+    @media (max-width: 620px) {
+      :root { --bar-h: 112px; }
+      #player-bar {
+        flex-wrap: wrap; height: auto; min-height: var(--bar-h);
+        padding: 0.7rem 1rem 0.6rem; gap: 0.45rem;
+      }
+      .bar-left   { order:1; flex:1; min-width:0; }
+      .bar-center { order:2; gap:0.12rem; }
+      .bar-right  { order:3; width:100%; flex:none; }
+      #main-content { padding-top: 4rem; }
+      #clock-block  { margin-bottom: 2.4rem; }
+    }
+    @media (max-height: 520px) {
+      #clock-block { display: none; }
+      #main-content { justify-content: center; padding-top: 3rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ==================== BACKGROUND ==================== -->
+<canvas id="rain"></canvas>
+<div id="grain"></div>
+<div id="vignette"></div>
+
+<!-- ==================== HIDDEN YT ==================== -->
+<div id="yt-wrap"><div id="yt-player"></div></div>
+
+<!-- ==================== STARTUP ==================== -->
+<div id="startup-overlay">
+  <div class="s-logo" id="s-logo">Murari's Fokuszeit</div>
+  <div class="s-sub"  id="s-sub">Focus &middot; Flow &middot; Create</div>
+  <button id="start-btn">Begin Session</button>
+  <div class="s-hint">Serve via localhost &mdash; <code>npx serve .</code></div>
+</div>
+
+<!-- ==================== APP SHELL ==================== -->
+<div id="app">
+  <header id="app-header">
+    <span class="bdot"></span>
+    <span class="btext" id="btext">Fokuszeit</span>
+  </header>
+  <div id="sec-clock"></div>
+
+  <main id="main-content">
+    <!-- Clock -->
+    <div id="clock-block">
+      <div id="clock-time">00:00</div>
+      <div id="clock-date">Loading&hellip;</div>
+    </div>
+    <!-- Quote -->
+    <div id="quote-block">
+      <div class="h-rule"></div>
+      <div id="quote-text"></div>
+      <div id="quote-author"></div>
+      <div class="h-rule btm"></div>
+      <div id="quote-dots"></div>
+    </div>
+  </main>
+</div>
+
+<!-- ==================== PLAYER BAR ==================== -->
+<div id="player-bar">
+  <div class="bar-left">
+    <div class="twrap">
+      <img id="bar-thumb" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E" alt="Cover" width="44" height="44">
+      <div id="bar-buf"><div class="mspin"></div></div>
+    </div>
+    <div class="bar-track">
+      <span id="bar-title">Ready to focus</span>
+      <span id="bar-artist">Press play to begin</span>
+    </div>
+  </div>
+
+  <div class="bar-center">
+    <button class="b-btn" id="btn-prev" aria-label="Previous">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+    </button>
+    <button class="b-btn" id="btn-pp" aria-label="Play / Pause">
+      <svg id="ico-play"  width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      <svg id="ico-pause" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+    </button>
+    <button class="b-btn" id="btn-next" aria-label="Next">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+    </button>
+  </div>
+
+  <div class="bar-right">
+    <span class="btime" id="bar-cur">0:00</span>
+    <div id="prog-wrap" role="progressbar" aria-label="Track progress">
+      <div id="prog-track"><div id="prog-fill"></div></div>
+    </div>
+    <span class="btime" id="bar-dur">0:00</span>
+    <button class="b-btn" id="btn-pl" aria-label="Playlist" style="flex-shrink:0;margin-left:0.2rem">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- ==================== PLAYLIST PANEL ==================== -->
+<div id="pl-back"></div>
+<div id="pl-panel" role="dialog" aria-label="Playlist">
+  <div class="pl-head">
+    <span class="pl-htitle">Up Next</span>
+    <button id="pl-close" aria-label="Close playlist">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+    </button>
+  </div>
+  <div id="pl-list"><div class="pl-empty">Loading playlist&hellip;</div></div>
+</div>
+
+<!-- ==================== SCRIPT ==================== -->
+<script>
+/* ============================================================
+   CONSTANTS  — edit to customise
+============================================================ */
+const APP_TITLE   = "Murari's Fokuszeit";
+const APP_SUB     = "Focus \u00B7 Flow \u00B7 Create";
+const PLAYLIST_ID = "PLxE4ohQpk1OYBSFFGpcQFgvywhtXQbVB5"; // your playlist ID
+const ACCENT      = "#6c63ff";
+const QUOTE_MS    = 13000; // ms between quote changes (13 s)
+
+/* ============================================================
+   QUOTES  — study / focus / work
+============================================================ */
+const QUOTES = [
+  { q:"The secret of getting ahead is getting started.",                a:"Mark Twain" },
+  { q:"Focus is the art of knowing what to ignore.",                    a:"James Clear" },
+  { q:"Deep work is the ability to focus without distraction on a cognitively demanding task.", a:"Cal Newport" },
+  { q:"It\u2019s not that I\u2019m so smart. It\u2019s just that I stay with problems longer.", a:"Albert Einstein" },
+  { q:"Don\u2019t watch the clock. Do what it does \u2014 keep going.",  a:"Sam Levenson" },
+  { q:"Your mind is for having ideas, not holding them.",               a:"David Allen" },
+  { q:"The only way to do great work is to love what you do.",          a:"Steve Jobs" },
+  { q:"You don\u2019t have to be great to start, but you have to start to be great.", a:"Zig Ziglar" },
+  { q:"Either you run the day, or the day runs you.",                   a:"Jim Rohn" },
+  { q:"Clarity is the antidote to anxiety.",                            a:"Tim Ferriss" },
+  { q:"Productivity is never an accident. It is always the result of commitment to excellence.", a:"Paul J. Meyer" },
+  { q:"Schedule your priorities, not prioritize your schedule.",        a:"Stephen Covey" },
+  { q:"You are what you do, not what you say you\u2019ll do.",          a:"Carl Jung" },
+  { q:"Vision without execution is just hallucination.",                a:"Thomas Edison" },
+  { q:"Motivation is what gets you started. Habit is what keeps you going.", a:"Jim Ryun" },
+  { q:"Flow is the state where nothing else seems to matter.",          a:"Mihaly Csikszentmihalyi" },
+  { q:"A year from now you may wish you had started today.",            a:"Karen Lamb" },
+  { q:"Hard work beats talent when talent doesn\u2019t work hard.",     a:"Tim Notke" },
+  { q:"The mind is not a vessel to be filled, but a fire to be kindled.", a:"Plutarch" },
+  { q:"An investment in knowledge pays the best interest.",             a:"Benjamin Franklin" },
+  { q:"Simplicity is the ultimate sophistication.",                     a:"Leonardo da Vinci" },
+  { q:"Be so good they can\u2019t ignore you.",                         a:"Steve Martin" },
+  { q:"Success usually comes to those too busy to be looking for it.",  a:"Henry Thoreau" },
+  { q:"The future depends on what you do today.",                       a:"Mahatma Gandhi" },
+  { q:"Work hard in silence. Let your success make the noise.",         a:"Frank Ocean" },
+  { q:"Strive not to be a success, but rather to be of value.",         a:"Albert Einstein" },
+  { q:"Believe you can and you\u2019re halfway there.",                 a:"Theodore Roosevelt" },
+  { q:"The way to get started is to quit talking and begin doing.",     a:"Walt Disney" },
+  { q:"Study hard what interests you in the most undisciplined way possible.", a:"Richard Feynman" },
+  { q:"Education is the most powerful weapon you can use to change the world.", a:"Nelson Mandela" },
+  { q:"In the middle of every difficulty lies opportunity.",            a:"Albert Einstein" },
+  { q:"It always seems impossible until it\u2019s done.",               a:"Nelson Mandela" },
+  { q:"Don\u2019t count the days, make the days count.",               a:"Muhammad Ali" },
+  { q:"Small disciplines repeated with consistency every day lead to great achievements.", a:"John Maxwell" },
+  { q:"The expert at anything was once a beginner.",                    a:"Helen Hayes" },
+];
+
+/* ============================================================
+   APPLY CONSTANTS
+============================================================ */
+document.title = APP_TITLE;
+document.getElementById('s-logo').textContent = APP_TITLE;
+document.getElementById('s-sub').textContent  = APP_SUB;
+document.getElementById('btext').textContent  = APP_TITLE;
+document.documentElement.style.setProperty('--accent',      ACCENT);
+document.documentElement.style.setProperty('--accent-glow', hexToRgba(ACCENT, 0.4));
+
+/* ============================================================
+   STATE
+============================================================ */
+const S = {
+  playerReady : false,
+  isPlaying   : false,
+  started     : false,
+  currentIndex: 0,
+  playlist    : [],
+  trackCache  : {},
+  ticker      : null,
+  quoteIdx    : 0,
+};
+let player = null;
+
+/* ============================================================
+   UTILITIES
+============================================================ */
+function hexToRgba(hex, a) {
+  const r=parseInt(hex.slice(1,3),16), g=parseInt(hex.slice(3,5),16), b=parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+function fmt(s) {
+  if (!s||isNaN(s)||s<0) return '0:00';
+  return `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+}
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+/* ============================================================
+   RAIN CANVAS
+============================================================ */
+(function() {
+  const cv=document.getElementById('rain'), ctx=cv.getContext('2d');
+  let drops=[], W, H;
+  function resize() { W=cv.width=window.innerWidth; H=cv.height=window.innerHeight; }
+  function mkD() { return {x:Math.random()*W,y:Math.random()*H,len:Math.random()*15+5,spd:Math.random()*2+0.7,op:Math.random()*0.09+0.02}; }
+  function init() { resize(); drops=Array.from({length:88},mkD); }
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+    for (const d of drops) {
+      ctx.beginPath(); ctx.strokeStyle=`rgba(150,185,255,${d.op})`; ctx.lineWidth=0.5;
+      ctx.moveTo(d.x,d.y); ctx.lineTo(d.x-0.4,d.y+d.len); ctx.stroke();
+      d.y+=d.spd; if(d.y>H){d.y=-d.len;d.x=Math.random()*W;}
+    }
+    requestAnimationFrame(draw);
+  }
+  window.addEventListener('resize',resize); init(); draw();
+})();
+
+/* ============================================================
+   CLOCK  — updates every second
+============================================================ */
+function updateClock() {
+  const n=new Date();
+  const h=String(n.getHours()).padStart(2,'0'), m=String(n.getMinutes()).padStart(2,'0'), s=String(n.getSeconds()).padStart(2,'0');
+  document.getElementById('clock-time').textContent=`${h}:${m}`;
+  const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const mons=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  document.getElementById('clock-date').textContent=`${days[n.getDay()]}, ${mons[n.getMonth()]} ${n.getDate()}`;
+  document.getElementById('sec-clock').textContent=`${h}:${m}:${s}`;
+}
+setInterval(updateClock,1000); updateClock();
+
+/* ============================================================
+   QUOTES  — shuffle + crossfade cycle
+============================================================ */
+const N_DOTS = 5;
+QUOTES.sort(()=>Math.random()-0.5); // fresh order each session
+
+function buildDots() {
+  document.getElementById('quote-dots').innerHTML =
+    Array.from({length:N_DOTS},(_,i)=>`<div class="qdot${i===0?' active':''}"></div>`).join('');
+}
+
+function updateDots(idx) {
+  document.querySelectorAll('.qdot').forEach((d,i)=>d.classList.toggle('active', i===(idx%N_DOTS)));
+}
+
+function showQuote(idx) {
+  const q=QUOTES[idx%QUOTES.length];
+  const tEl=document.getElementById('quote-text'), aEl=document.getElementById('quote-author');
+  tEl.style.opacity='0'; aEl.style.opacity='0';
+  setTimeout(()=>{
+    tEl.textContent='\u201C'+q.q+'\u201D';
+    aEl.textContent='\u2014 '+q.a;
+    tEl.style.opacity='1'; aEl.style.opacity='1';
+    updateDots(idx);
+  },480);
+}
+
+buildDots(); showQuote(0);
+setInterval(()=>{ S.quoteIdx=(S.quoteIdx+1)%QUOTES.length; showQuote(S.quoteIdx); }, QUOTE_MS);
+
+/* ============================================================
+   NOEMBED — title fetch, no API key
+============================================================ */
+async function fetchInfo(vid) {
+  if (S.trackCache[vid]) return S.trackCache[vid];
+  const idx=S.playlist.indexOf(vid), fb={title:`Track ${idx+1}`,artist:'YouTube'};
+  try {
+    const ctrl=new AbortController(), tid=setTimeout(()=>ctrl.abort(),7000);
+    const r=await fetch(`https://noembed.com/embed?url=${encodeURIComponent('https://www.youtube.com/watch?v='+vid)}`,{signal:ctrl.signal});
+    clearTimeout(tid); if(!r.ok) throw 0;
+    const d=await r.json(); if(d.error) throw 0;
+    const info={title:d.title||fb.title,artist:d.author_name||fb.artist};
+    S.trackCache[vid]=info; return info;
+  } catch { S.trackCache[vid]=fb; return fb; }
+}
+
+async function prefetch(ids) {
+  const B=4;
+  for (let i=0;i<ids.length;i+=B) {
+    await Promise.allSettled(ids.slice(i,i+B).map(fetchInfo));
+    if(i+B<ids.length) await sleep(750);
+  }
+}
+
+/* ============================================================
+   UI HELPERS
+============================================================ */
+function setThumb(vid) {
+  if(!vid) return;
+  const img=document.getElementById('bar-thumb');
+  img.style.opacity='0';
+  img.onerror=()=>{img.src=`https://img.youtube.com/vi/${vid}/mqdefault.jpg`;img.style.opacity='1';};
+  img.onload=()=>{img.style.opacity='1';};
+  img.src=`https://img.youtube.com/vi/${vid}/hqdefault.jpg`;
+}
+function setBarInfo(vid,idx) {
+  const info=S.trackCache[vid];
+  document.getElementById('bar-title').textContent  = info?info.title:`Track ${idx+1}`;
+  document.getElementById('bar-artist').textContent = info?info.artist:'\u2014';
+  updateMediaSession(vid, idx); // keep lock-screen metadata fresh
+}
+function setPlayUI(on) {
+  S.isPlaying=on;
+  document.getElementById('ico-play').style.display  = on?'none' :'block';
+  document.getElementById('ico-pause').style.display = on?'block':'none';
+  document.getElementById('btn-pp').classList.toggle('playing',on);
+  setMSState(on); // sync OS lock-screen play/pause indicator
+}
+function setBufUI(on) { document.getElementById('bar-buf').classList.toggle('on',on); }
+
+/* ============================================================
+   MEDIA SESSION API + SILENT AUDIO
+   Keeps audio alive on mobile when screen locks:
+   - Media Session registers app with the OS → lock-screen controls
+   - Silent WAV loop maintains the iOS audio session
+   - visibilitychange resumes if OS paused while hidden
+============================================================ */
+
+// Generate a short silent WAV as a Blob (avoids any base64 dependency)
+function _mkSilentBlob() {
+  const N=8000; // 0.25 s @ 32 kHz mono 16-bit
+  const ab=new ArrayBuffer(44+N*2), dv=new DataView(ab);
+  const ch=(p,s)=>s.split('').forEach((c,i)=>dv.setUint8(p+i,c.charCodeAt(0)));
+  ch(0,'RIFF'); dv.setUint32(4,36+N*2,true);
+  ch(8,'WAVE'); ch(12,'fmt ');
+  dv.setUint32(16,16,true); dv.setUint16(20,1,true);   // PCM, mono
+  dv.setUint16(22,1,true);  dv.setUint32(24,32000,true); // 32 kHz
+  dv.setUint32(28,64000,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true);
+  ch(36,'data'); dv.setUint32(40,N*2,true); // data bytes are 0 = silence
+  return new Blob([ab],{type:'audio/wav'});
+}
+const _sa = new Audio(URL.createObjectURL(_mkSilentBlob()));
+_sa.loop = true;
+_sa.volume = 0.001; // inaudible but non-zero so iOS keeps session alive
+
+function activateSilentAudio() {
+  _sa.play().catch(()=>{});
+}
+
+// Register with OS media controls (lock screen / notification bar)
+function updateMediaSession(vid, idx) {
+  if (!('mediaSession' in navigator)) return;
+  const info = S.trackCache[vid] || {};
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title  : info.title  || `Track ${idx+1}`,
+      artist : info.artist || 'YouTube',
+      album  : APP_TITLE,
+      artwork: vid ? [
+        {src:`https://img.youtube.com/vi/${vid}/mqdefault.jpg`,sizes:'320x180',type:'image/jpeg'},
+        {src:`https://img.youtube.com/vi/${vid}/hqdefault.jpg`,sizes:'480x360',type:'image/jpeg'},
+      ] : [],
+    });
+  } catch(_){}
+  try {
+    navigator.mediaSession.setActionHandler('play',          ()=>{try{player.playVideo();}catch(_){}});
+    navigator.mediaSession.setActionHandler('pause',         ()=>{try{player.pauseVideo();}catch(_){}});
+    navigator.mediaSession.setActionHandler('nexttrack',     ()=>playNext());
+    navigator.mediaSession.setActionHandler('previoustrack', ()=>playPrev());
+    navigator.mediaSession.setActionHandler('seekto',        e=>{try{if(e.seekTime!=null)player.seekTo(e.seekTime,true);}catch(_){}});
+  } catch(_){}
+}
+function setMSState(playing) {
+  try{if('mediaSession' in navigator) navigator.mediaSession.playbackState=playing?'playing':'paused';}catch(_){}
+}
+
+// If OS paused the iframe while we were hidden, resume on return
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden && S.isPlaying && player && S.playerReady){
+    setTimeout(()=>{
+      try{ if(player.getPlayerState()===2) player.playVideo(); }catch(_){}
+    },400);
+  }
+});
+
+/* ============================================================
+   PROGRESS BAR
+============================================================ */
+function startTicker() {
+  stopTicker();
+  S.ticker=setInterval(()=>{
+    if(!player||!S.playerReady) return;
+    try {
+      const cur=player.getCurrentTime()||0,dur=player.getDuration()||0;
+      if(dur>0) {
+        document.getElementById('prog-fill').style.width=`${(cur/dur)*100}%`;
+        document.getElementById('bar-cur').textContent=fmt(cur);
+        document.getElementById('bar-dur').textContent=fmt(dur);
+      }
+    } catch(_){}
+  },420);
+}
+function stopTicker() { if(S.ticker){clearInterval(S.ticker);S.ticker=null;} }
+
+document.getElementById('prog-wrap').addEventListener('click',function(e){
+  if(!player||!S.playerReady) return;
+  try {
+    const r=this.getBoundingClientRect(), pct=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));
+    const dur=player.getDuration()||0; if(dur>0) player.seekTo(dur*pct,true);
+  } catch(_){}
+});
+
+/* ============================================================
+   PLAYLIST RENDER
+============================================================ */
+function renderPL() {
+  const box=document.getElementById('pl-list');
+  if(!S.playlist.length){box.innerHTML='<div class="pl-empty">No tracks yet.<br>Press play to load.</div>';return;}
+  const cur=S.currentIndex;
+  box.innerHTML=S.playlist.slice(cur).map((vid,rel)=>{
+    const i=cur+rel, info=S.trackCache[vid];
+    const title=info?info.title:`Track ${i+1}`, artist=info?info.artist:'';
+    const thumb=`https://img.youtube.com/vi/${vid}/mqdefault.jpg`;
+    const badge=rel===0&&S.isPlaying
+      ?`<div class="eq"><span></span><span></span><span></span></div>`
+      :`<span class="pi-num">${i+1}</span>`;
+    return `
+      <div class="pi${rel===0?' active':''}" onclick="playAt(${i})">
+        <img class="pi-img" src="${thumb}" alt="" loading="lazy" onerror="this.style.opacity='0.2'">
+        <div class="pi-info">
+          <div class="pi-title">${esc(title)}</div>
+          <div class="pi-artist">${esc(artist)}</div>
+        </div>${badge}
+      </div>`;
+  }).join('');
+}
+
+/* ============================================================
+   CONTROLS
+============================================================ */
+function playAt(idx) { // global — called from inline onclick
+  if(!player||!S.playerReady) return;
+  try{player.playVideoAt(idx);S.currentIndex=idx;closePL();}catch(_){}
+}
+function playNext() {
+  if(!player||!S.playerReady) return;
+  try {
+    const pl=player.getPlaylist(),idx=player.getPlaylistIndex();
+    if(pl&&pl.length&&idx!==-1) player.playVideoAt((idx+1)%pl.length);
+    else player.nextVideo();
+  } catch(e){try{player.nextVideo();}catch(_){}}
+}
+function playPrev() {
+  if(!player||!S.playerReady) return;
+  try {
+    const pl=player.getPlaylist(),idx=player.getPlaylistIndex();
+    if(pl&&pl.length&&idx!==-1) player.playVideoAt((idx-1+pl.length)%pl.length);
+    else player.previousVideo();
+  } catch(e){try{player.previousVideo();}catch(_){}}
+}
+function togglePP() {
+  if(!player||!S.playerReady) return;
+  try {
+    const s=player.getPlayerState();
+    if(s===1)      player.pauseVideo();
+    else if(s===2) player.playVideo();
+    else if(s===3) S.isPlaying?player.pauseVideo():player.playVideo();
+    else           player.playVideo();
+  } catch(_){}
+}
+
+/* ============================================================
+   PLAYLIST PANEL
+============================================================ */
+function openPL()  { renderPL(); document.getElementById('pl-back').classList.add('open'); document.getElementById('pl-panel').classList.add('open'); }
+function closePL() { document.getElementById('pl-back').classList.remove('open'); document.getElementById('pl-panel').classList.remove('open'); }
+
+document.getElementById('btn-pp').addEventListener('click',   togglePP);
+document.getElementById('btn-next').addEventListener('click', playNext);
+document.getElementById('btn-prev').addEventListener('click', playPrev);
+document.getElementById('btn-pl').addEventListener('click',   openPL);
+document.getElementById('pl-close').addEventListener('click', closePL);
+document.getElementById('pl-back').addEventListener('click',  closePL);
+
+/* ============================================================
+   YOUTUBE API
+============================================================ */
+window.onYouTubeIframeAPIReady = function() {
+  player = new YT.Player('yt-player', {
+    height:'1',width:'1',
+    playerVars:{
+      listType:'playlist',list:PLAYLIST_ID,
+      autoplay:0,controls:0,modestbranding:1,
+      rel:0,iv_load_policy:3,playsinline:1,
+      origin:location.origin||'http://localhost',
+    },
+    events:{onReady:onReady,onStateChange:onState,onError:onErr},
+  });
+};
+
+function onReady() {
+  S.playerReady=true;
+  setTimeout(loadMeta,1200);
+  if(S.started) setTimeout(()=>{try{player.playVideo();}catch(_){}},1300);
+}
+
+function loadMeta(n) {
+  n=n||1;
+  try {
+    const pl=player.getPlaylist();
+    if(pl&&pl.length) {
+      S.playlist=pl; S.currentIndex=Math.max(0,player.getPlaylistIndex()||0);
+      setThumb(pl[S.currentIndex]); setBarInfo(pl[S.currentIndex],S.currentIndex);
+      prefetch(pl).then(()=>{
+        setBarInfo(S.playlist[S.currentIndex],S.currentIndex);
+        if(document.getElementById('pl-panel').classList.contains('open')) renderPL();
+      });
+    } else if(n<5) setTimeout(()=>loadMeta(n+1),1500);
+  } catch(e){ if(n<5) setTimeout(()=>loadMeta(n+1),1500); }
+}
+
+function onState(evt) {
+  const s=evt.data;
+  if(s===1)      { setPlayUI(true);  setBufUI(false); startTicker(); sync(); }
+  else if(s===2) { setPlayUI(false); setBufUI(false); stopTicker(); }
+  else if(s===0) { setPlayUI(false); stopTicker(); setTimeout(playNext,700); }
+  else if(s===3) { setBufUI(true); }
+  else if(s===5) { setPlayUI(false); setBufUI(false); }
+}
+
+function onErr(evt) { console.warn('YT err',evt.data); setBufUI(false); setTimeout(playNext,1500); }
+
+function sync() {
+  try {
+    const pl=player.getPlaylist(),idx=player.getPlaylistIndex();
+    if(pl&&pl.length&&!S.playlist.length) S.playlist=pl;
+    if(idx!==-1) S.currentIndex=idx;
+    const vid=S.playlist[S.currentIndex]; if(!vid) return;
+    setThumb(vid);
+    if(S.trackCache[vid]) { setBarInfo(vid,S.currentIndex); }
+    else {
+      document.getElementById('bar-title').textContent=`Track ${S.currentIndex+1}`;
+      document.getElementById('bar-artist').textContent='\u2014';
+      fetchInfo(vid).then(()=>{
+        if(S.playlist[S.currentIndex]===vid) setBarInfo(vid,S.currentIndex);
+        if(document.getElementById('pl-panel').classList.contains('open')) renderPL();
+      });
+    }
+  } catch(_){}
+}
+
+/* ============================================================
+   STARTUP
+============================================================ */
+document.getElementById('start-btn').addEventListener('click',function(){
+  S.started=true;
+  activateSilentAudio();  // must be called within a user-gesture to unlock iOS audio
+  document.getElementById('startup-overlay').classList.add('hidden');
+  if(S.playerReady) try{player.playVideo();}catch(_){}
+});
+// Also activate on any touch in case the user skips the overlay
+document.addEventListener('touchstart', activateSilentAudio, {once:true});
+
+/* ============================================================
+   LOAD YT SCRIPT
+============================================================ */
+(function(){
+  const t=document.createElement('script');
+  t.src='https://www.youtube.com/iframe_api';
+  document.head.appendChild(t);
+})();
+</script>
+</body>
+</html>
